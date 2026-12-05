@@ -68,6 +68,7 @@ jobs:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
       - run: cargo check -p embedded-gui --lib --no-default-features --features libm --target ${{ matrix.target }}
+      - run: cargo check -p embedded-gui --lib --no-default-features --features embassy,libm --target ${{ matrix.target }}
       - run: cargo check -p embedded-gui --lib --no-default-features --features rich-widgets,libm --target ${{ matrix.target }}
 
   msrv:

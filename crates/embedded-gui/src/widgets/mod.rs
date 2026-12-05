@@ -559,6 +559,7 @@ pub enum WidgetKind<'a> {
         elapsed_ms: u32,
         frame_duration_ms: u32,
     },
+    #[cfg(feature = "rich-widgets")]
     AutoComplete {
         text_buf: [u8; 32],
         text_len: u8,
@@ -1268,6 +1269,7 @@ impl<'a> WidgetNode<'a> {
                 self.style,
                 state,
             ),
+            #[cfg(feature = "rich-widgets")]
             WidgetKind::AutoComplete {
                 text_buf,
                 text_len,
@@ -1649,6 +1651,7 @@ where
 }
 
 #[allow(clippy::too_many_arguments, clippy::needless_range_loop)]
+#[cfg(feature = "rich-widgets")]
 fn render_autocomplete<D, C>(
     ctx: &mut RenderCtx<'_, D, C>,
     rect: Rect,

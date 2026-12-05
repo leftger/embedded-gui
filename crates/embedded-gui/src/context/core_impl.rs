@@ -51,7 +51,9 @@ impl<'a, const NODES: usize, const EVENTS: usize, const DIRTY: usize>
             widget_key_policies: Vec::new(),
             widget_key_bindings: Vec::new(),
             menu_contract: MenuContract::default(),
+            #[cfg(feature = "textarea")]
             textarea_undo: Vec::new(),
+            #[cfg(feature = "textarea")]
             textarea_redo: Vec::new(),
             theme_transition_from: None,
             theme_transition_to: None,
@@ -91,7 +93,9 @@ impl<'a, const NODES: usize, const EVENTS: usize, const DIRTY: usize>
         self.widget_press_timings.clear();
         self.widget_key_policies.clear();
         self.widget_key_bindings.clear();
+        #[cfg(feature = "textarea")]
         self.textarea_undo.clear();
+        #[cfg(feature = "textarea")]
         self.textarea_redo.clear();
         self.dirty.mark_all(self.viewport)?;
         Ok(())
@@ -292,6 +296,11 @@ impl<'a, const NODES: usize, const EVENTS: usize, const DIRTY: usize>
 
     pub fn dirty_regions(&self) -> &[Rect] {
         self.dirty.as_slice()
+    }
+
+    /// Returns `true` if at least one dirty region is pending render/present.
+    pub fn has_dirty(&self) -> bool {
+        !self.dirty.as_slice().is_empty()
     }
 
     pub fn present_regions(&self) -> impl Iterator<Item = PresentRegion> + '_ {

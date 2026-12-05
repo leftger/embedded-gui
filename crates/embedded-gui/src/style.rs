@@ -324,6 +324,62 @@ impl Style {
         }
     }
 
+    /// Flat, minimal-chrome panel style tuned for small displays (e.g. 96×64 / 128×64).
+    pub const fn compact_panel() -> Self {
+        Self {
+            background: Some(Rgb565::BLACK),
+            gradient: None,
+            font: FontId::Tiny3x5,
+            foreground: Rgb565::WHITE,
+            text: Rgb565::WHITE,
+            accent: Rgb565::new(0, 48, 31),
+            opacity: 255,
+            corner_radius: 0,
+            shadow: Shadow::none(),
+            border: Border::none(),
+            padding: EdgeInsets::all(1),
+        }
+    }
+
+    /// Zero-padding 3×5 label style tuned for small displays (e.g. 96×64 / 128×64).
+    pub const fn compact_label() -> Self {
+        Self::label()
+    }
+
+    /// Dense, shadow-free button style tuned for small displays (e.g. 96×64 / 128×64).
+    pub const fn compact_button() -> Self {
+        Self {
+            background: Some(Rgb565::new(2, 4, 7)),
+            gradient: None,
+            font: FontId::Tiny3x5,
+            foreground: Rgb565::WHITE,
+            text: Rgb565::WHITE,
+            accent: Rgb565::new(0, 48, 31),
+            opacity: 255,
+            corner_radius: 0,
+            shadow: Shadow::none(),
+            border: Border::one(Rgb565::new(10, 20, 24)),
+            padding: EdgeInsets::symmetric(2, 1),
+        }
+    }
+
+    /// Compact 1px-bordered progress bar style tuned for small displays.
+    pub const fn compact_progress() -> Self {
+        Self {
+            background: Some(Rgb565::new(2, 3, 4)),
+            gradient: None,
+            font: FontId::Tiny3x5,
+            foreground: Rgb565::new(0, 50, 18),
+            text: Rgb565::WHITE,
+            accent: Rgb565::new(0, 50, 18),
+            opacity: 255,
+            corner_radius: 0,
+            shadow: Shadow::none(),
+            border: Border::one(Rgb565::new(8, 12, 12)),
+            padding: EdgeInsets::zero(),
+        }
+    }
+
     pub const fn selected(mut self, selected: bool) -> Self {
         if selected {
             self.background = Some(self.accent);
@@ -1268,6 +1324,47 @@ impl Theme {
             tabs: button,
             meter: progress,
             focus_ring: primary,
+        }
+    }
+
+    /// High-contrast, minimal-padding theme designed for small displays (e.g. 96×64 SSD1357, 128×64 OLED).
+    ///
+    /// Uses [`FontId::Tiny3x5`], zero shadows/gradients, 0px corner radius, and 0–2px padding
+    /// so multiple controls and telemetry rows remain legible on sub-100px screens.
+    pub const fn compact() -> Self {
+        let panel = Style::compact_panel();
+        let label = Style::compact_label();
+        let button = Style::compact_button();
+        let progress = Style::compact_progress();
+        let dialog = Style {
+            background: Some(Rgb565::new(2, 4, 7)),
+            border: Border::one(Rgb565::WHITE),
+            padding: EdgeInsets::all(2),
+            ..panel
+        };
+        let toast = Style {
+            background: Some(Rgb565::new(4, 6, 2)),
+            border: Border::one(Rgb565::new(31, 48, 0)),
+            padding: EdgeInsets::symmetric(2, 1),
+            ..panel
+        };
+
+        Self {
+            panel,
+            label,
+            button,
+            progress,
+            toggle: button,
+            checkbox: button,
+            slider: button,
+            value_label: label,
+            icon_button: button,
+            list: button,
+            dialog,
+            toast,
+            tabs: button,
+            meter: progress,
+            focus_ring: Rgb565::new(0, 56, 31),
         }
     }
 

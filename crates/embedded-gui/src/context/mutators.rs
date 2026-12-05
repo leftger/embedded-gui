@@ -2078,6 +2078,7 @@ impl<'a, const NODES: usize, const EVENTS: usize, const DIRTY: usize>
         }
     }
 
+    #[cfg(feature = "rich-widgets")]
     pub fn autocomplete_text(&self, id: WidgetId) -> Option<&str> {
         match &self.node(id)?.kind {
             WidgetKind::AutoComplete {
@@ -2087,6 +2088,7 @@ impl<'a, const NODES: usize, const EVENTS: usize, const DIRTY: usize>
         }
     }
 
+    #[cfg(feature = "rich-widgets")]
     pub fn set_autocomplete_text(&mut self, id: WidgetId, text: &str) -> Result<(), GuiError> {
         let rect = self.absolute_rect(id).ok_or(GuiError::NotFound)?;
         let node = self.node_mut(id).ok_or(GuiError::NotFound)?;
@@ -2112,6 +2114,7 @@ impl<'a, const NODES: usize, const EVENTS: usize, const DIRTY: usize>
         Ok(())
     }
 
+    #[cfg(feature = "rich-widgets")]
     pub fn insert_autocomplete_char(&mut self, id: WidgetId, ch: char) -> Result<(), GuiError> {
         let rect = self.absolute_rect(id).ok_or(GuiError::NotFound)?;
         let node = self.node_mut(id).ok_or(GuiError::NotFound)?;
@@ -2140,6 +2143,7 @@ impl<'a, const NODES: usize, const EVENTS: usize, const DIRTY: usize>
         Ok(())
     }
 
+    #[cfg(feature = "rich-widgets")]
     pub fn delete_autocomplete_char(&mut self, id: WidgetId) -> Result<(), GuiError> {
         let rect = self.absolute_rect(id).ok_or(GuiError::NotFound)?;
         let node = self.node_mut(id).ok_or(GuiError::NotFound)?;
@@ -2167,6 +2171,7 @@ impl<'a, const NODES: usize, const EVENTS: usize, const DIRTY: usize>
         Ok(())
     }
 
+    #[cfg(feature = "rich-widgets")]
     pub fn autocomplete_confirm_selection(&mut self, id: WidgetId) -> Result<(), GuiError> {
         let rect = self.absolute_rect(id).ok_or(GuiError::NotFound)?;
         let node = self.node_mut(id).ok_or(GuiError::NotFound)?;
@@ -2200,6 +2205,7 @@ impl<'a, const NODES: usize, const EVENTS: usize, const DIRTY: usize>
     }
 }
 
+#[cfg(feature = "rich-widgets")]
 fn contains_ignore_ascii_case(s: &str, needle: &str) -> bool {
     if needle.is_empty() {
         return true;
@@ -2217,6 +2223,7 @@ fn contains_ignore_ascii_case(s: &str, needle: &str) -> bool {
     })
 }
 
+#[cfg(feature = "rich-widgets")]
 fn filter_suggestions<'a>(
     text: &str,
     suggestions: &'a [&'a str],

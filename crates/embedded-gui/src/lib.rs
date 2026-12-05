@@ -133,15 +133,19 @@ pub use cinematic::{
 };
 pub use completion::{CompletionSlot, WaitTransfer, WaitTransferFuture};
 pub use context::{
-    CapacityStats, GuiContext, GuiError, KeyBindingAction, LargeGuiContext, PressTiming,
-    SmallGuiContext, StandardGuiContext, WidgetBuilder, WidgetKeyBindings, WidgetKeyInputPolicy,
+    AsyncFlushTarget, CapacityStats, GuiContext, GuiError, KeyBindingAction, LargeGuiContext,
+    MicroGuiContext, PressTiming, SmallGuiContext, StandardGuiContext, WidgetBuilder,
+    WidgetKeyBindings, WidgetKeyInputPolicy,
 };
 pub use display_backend::{
     AsyncDmaTransfer, DisplayBackend, DisplayError, DisplayRegion, DmaTransfer, SimulatorBackend,
     TransferError,
 };
 #[cfg(feature = "embassy")]
-pub use embassy::{EmbassyWaitTransfer, EmbassyWaitTransferFuture, FrameClock};
+pub use embassy::{
+    EmbassyTransferSignal, EmbassyWaitTransfer, EmbassyWaitTransferFuture, FrameClock, FramePacer,
+    InputChannel, UiSignal,
+};
 pub use embedded_graphics_framebuf::{
     FrameBuf,
     backends::{DMACapableFrameBufferBackend, EndianCorrectedBuffer, EndianCorrection},
@@ -248,25 +252,26 @@ pub mod prelude {
         AlphaLinearGradient, AlphaRadialGradient, AnimatedProperty, Animation,
         AnimationConflictPolicy, AnimationError, AnimationGroup, AnimationHandlers, AnimationId,
         AnimationManager, AnimationManagerCallbacks, AnimationSequence, AnimationState,
-        AntiAliasMode, ArcGaugeWidget, Axis, BandMeterWidget, BasicTextShaper, BindingSnapshot,
-        BitmapFont, Blend, BlendMode, Block, Border, BorderRect, CallbackSlot, CanvasColor,
-        CapacityStats, CardDeckDirection, CardDeckState, CardStory, CardStoryTransition,
-        CarouselSpec, CatmullRomSpline, ChartMode, CinematicPreset, ColorConvertedDrawTarget,
-        ColorFormat, ColorOps, ColorStop, CompassMode, CompassWidget, ComposedAnimation,
-        ComposedAnimationCallbacks, ComposedAnimationPlayer, ComposedAnimationStatus,
-        CompositeIconSpec, CompositionControls, CompositionMode, Compositor, Constraint,
-        CustomCanvas, CustomWidget, CustomWidgetRef, DirtyBandAccumulator, DirtyRectVisualizer,
-        DirtyTracker, Dither, Dma2dAccelerator, DrawTargetColorExt, Easing, EdgeInsets,
-        EllipsisMode, EventContext, EventPhase, EventPhaseMask, EventPolicy, FeedTimelineState,
-        FlexBuilder, FluentBuilder, FocusGroupId, Font, FontId, FrameBudgetTracker, Framebuffer,
-        FramebufferAcceleratorDrawUnit, FramebufferGray8, FramebufferRgba8888, FramebufferSlice,
-        GaugeThreshold, GlanceTileSpec, GradientDirection, GridLayout, GridPlacement, GridTrack,
-        GuiContext, GuiError, GuiModel, HapticPattern, HapticSequencer, Hardware2DAccelerator,
-        I18nError, IconAlign, IconPart, ImageAtlas, ImageAtlasEntry, ImageFit, ImageRef,
-        InertiaAnimator, InputEvent, InverterWidget, KeyBindingAction, KeyboardLayout, Keyframe,
-        KeyframeTrack, KeyframeTrackCallbacks, LanguageId, LargeGuiContext, LayerState, LayoutItem,
-        Length, Line, LineBufferRenderer, LinearGradient, LinearLayout, ListState, MatrixWidget,
-        MenuCell, MenuContract, MessageId, MeterOrientation, ModelChange, MonoBitmap, MotionTokens,
+        AntiAliasMode, ArcGaugeWidget, AsyncFlushTarget, Axis, BandMeterWidget, BasicTextShaper,
+        BindingSnapshot, BitmapFont, Blend, BlendMode, Block, Border, BorderRect, CallbackSlot,
+        CanvasColor, CapacityStats, CardDeckDirection, CardDeckState, CardStory,
+        CardStoryTransition, CarouselSpec, CatmullRomSpline, ChartMode, CinematicPreset,
+        ColorConvertedDrawTarget, ColorFormat, ColorOps, ColorStop, CompassMode, CompassWidget,
+        ComposedAnimation, ComposedAnimationCallbacks, ComposedAnimationPlayer,
+        ComposedAnimationStatus, CompositeIconSpec, CompositionControls, CompositionMode,
+        Compositor, Constraint, CustomCanvas, CustomWidget, CustomWidgetRef, DirtyBandAccumulator,
+        DirtyRectVisualizer, DirtyTracker, Dither, Dma2dAccelerator, DrawTargetColorExt, Easing,
+        EdgeInsets, EllipsisMode, EventContext, EventPhase, EventPhaseMask, EventPolicy,
+        FeedTimelineState, FlexBuilder, FluentBuilder, FocusGroupId, Font, FontId,
+        FrameBudgetTracker, Framebuffer, FramebufferAcceleratorDrawUnit, FramebufferGray8,
+        FramebufferRgba8888, FramebufferSlice, GaugeThreshold, GlanceTileSpec, GradientDirection,
+        GridLayout, GridPlacement, GridTrack, GuiContext, GuiError, GuiModel, HapticPattern,
+        HapticSequencer, Hardware2DAccelerator, I18nError, IconAlign, IconPart, ImageAtlas,
+        ImageAtlasEntry, ImageFit, ImageRef, InertiaAnimator, InputEvent, InverterWidget,
+        KeyBindingAction, KeyboardLayout, Keyframe, KeyframeTrack, KeyframeTrackCallbacks,
+        LanguageId, LargeGuiContext, LayerState, LayoutItem, Length, Line, LineBufferRenderer,
+        LinearGradient, LinearLayout, ListState, MatrixWidget, MenuCell, MenuContract, MessageId,
+        MeterOrientation, MicroGuiContext, ModelChange, MonoBitmap, MotionTokens,
         MultiStopGradient, NavDirection, NineSlice, NineSliceLayout, NotificationLevel, PackedFont,
         PathAnimator, PathPoint, PathVerb, PeekRevealSpec, PixelRead, PlaybackMode, PointerButton,
         PointerState, PowerConfig, PowerEvent, PowerManager, PowerState, PresentRegion,

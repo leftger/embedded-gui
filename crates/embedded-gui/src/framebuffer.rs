@@ -1043,6 +1043,42 @@ impl<'a> DrawTarget for FramebufferSlice<'a> {
         }
         Ok(())
     }
+
+    fn fill_contiguous<I>(&mut self, area: &Rectangle, colors: I) -> Result<(), Self::Error>
+    where
+        I: IntoIterator<Item = Self::Color>,
+    {
+        let intersect = area.intersection(&Rectangle::new(Point::zero(), self.size()));
+        if intersect.is_zero_sized() {
+            return Ok(());
+        }
+        let mut colors = colors.into_iter();
+        let stride = self.width as usize;
+        let max_len = stride * (self.height as usize);
+        let x_end = area.top_left.x + area.size.width as i32;
+        let y_end = area.top_left.y + area.size.height as i32;
+
+        for y in area.top_left.y..y_end {
+            for x in area.top_left.x..x_end {
+                if let Some(c) = colors.next() {
+                    if x >= 0 && y >= 0 && (x as u32) < self.width && (y as u32) < self.height {
+                        let idx = (y as usize) * stride + (x as usize);
+                        if idx < max_len {
+                            self.pixels[idx] = c;
+                        }
+                    }
+                } else {
+                    return Ok(());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn clear(&mut self, color: Self::Color) -> Result<(), Self::Error> {
+        self.clear_color(color);
+        Ok(())
+    }
 }
 
 impl<'a> PixelRead for FramebufferSlice<'a> {
@@ -1065,6 +1101,18 @@ mod tests {
         slice.clear_color(Rgb565::WHITE);
         assert_eq!(slice.pixels()[0], Rgb565::WHITE);
         assert_eq!(slice.get_pixel(Point::new(0, 0)), Rgb565::WHITE);
+
+        let area = Rectangle::new(Point::new(1, 1), Size::new(2, 2));
+        slice
+            .fill_contiguous(
+                &area,
+                [Rgb565::RED, Rgb565::GREEN, Rgb565::BLUE, Rgb565::YELLOW],
+            )
+            .unwrap();
+        assert_eq!(slice.get_pixel(Point::new(1, 1)), Rgb565::RED);
+        assert_eq!(slice.get_pixel(Point::new(2, 2)), Rgb565::YELLOW);
+        slice.clear(Rgb565::CYAN).unwrap();
+        assert_eq!(slice.get_pixel(Point::new(0, 0)), Rgb565::CYAN);
     }
 
     #[test]

@@ -104,7 +104,39 @@ ownership-based: `start_dma_transfer(framebuffer)` returns a `DmaTransfer` token
 that holds the buffer until `wait()`, so the compiler prevents rendering into a
 buffer that DMA is still reading.
 
-### C. Host simulator / browser
+### C. Async SPI/I2C & Embassy small displays (e.g. 96×64 SSD1357)
+
+On small MCUs running Embassy, you don't need a full-screen framebuffer or a
+double-buffered `SwapChain`. Pair `MicroGuiContext` (`GuiContext<8, 4, 4>`),
+`Theme::compact()`, `FramePacer`, and `GuiContext::render_dirty_buffered_async`
+with a small scanline/band scratch buffer (e.g. `96 * 8 = 768` pixels = 1.5 KiB):
+
+```rust
+use embedded_gui::prelude::*;
+use embedded_gui::FramePacer;
+
+let mut gui = MicroGuiContext::new(Rect::new(0, 0, 96, 64));
+gui.set_theme(Theme::compact()).unwrap();
+let mut scratch = [Rgb565::BLACK; 96 * 8];
+let mut pacer = FramePacer::from_fps(30);
+
+loop {
+    let dt_ms = pacer.wait_next_frame().await;
+    gui.tick_input(dt_ms).unwrap();
+
+    if gui.has_dirty() {
+        gui.render_dirty_buffered_async(&mut display, &mut scratch).await?;
+        gui.clear_dirty();
+    }
+}
+```
+
+For DMA swapchain targets with an interrupt handler, declare a
+`static DMA_DONE: EmbassyTransferSignal = EmbassyTransferSignal::new();`,
+construct `EmbassyWaitTransfer::new(fb, &DMA_DONE)`, and call `DMA_DONE.signal()`
+from the DMA ISR.
+
+### D. Host simulator / browser
 
 Iterate before hardware is ready:
 

@@ -286,12 +286,15 @@ cargo run --example animation_motion_showcase --features std
 
 | Feature | Description |
 |---------|-------------|
-| `embedded-graphics` | *(Default)* Transparent support for `embedded-graphics` `MonoFont` references (`&FONT_6X10`, `&FONT_9X15`) in styles and text rendering. |
+| `std` | *(Default)* Host standard library support (`test_buffer`, host `std::time` in `FrameClock`). Disable with `default-features = false` on MCUs. |
+| `rich-widgets` | *(Default)* Enables advanced visual widgets including Gauges, Plotters, TextAreas (`textarea`), and On-Screen Keyboards. |
+| `textarea` | *(Enabled by `rich-widgets`)* Enables `TextArea` widget storage and bounded undo/redo history inside `GuiContext`. |
+| `macros` | *(Default)* Enables compile-time KDL codegen macros (`include_gui!`, `include_project!`, `gui_kdl!`). |
+| `embedded-graphics` | Transparent support for `embedded-graphics` `MonoFont` references (`&FONT_6X10`, `&FONT_9X15`) in styles and text rendering. |
 | `libm` | Provides floating-point math support (`f32::sin`, `cos`, `round`, `sqrt`) when building for `no_std` targets without standard library floats. |
-| `rich-widgets` | Enables advanced visual widgets including Gauges, Plotters, TextAreas, and On-Screen Keyboards. |
 | `embedded-text` | Enables interoperability adapters for `embedded-text` `TextBox`. |
 | `embedded-layout` | Enables interoperability adapters for `embedded-layout` `View` alignment. |
-| `embassy` | Adds `EmbassyWaitTransfer` and `FrameClock` for Embassy async executor integration. |
+| `embassy` | Adds [`EmbassyTransferSignal`], [`EmbassyWaitTransfer`], [`FrameClock`], [`FramePacer`], [`InputChannel`], and [`UiSignal`] for Embassy async executor integration. |
 | `triple-buffering` | Enables triple-buffer swapchain for bursty display frame rates. |
 
 ---

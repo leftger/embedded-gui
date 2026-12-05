@@ -1070,6 +1070,7 @@ impl<'a, const NODES: usize, const EVENTS: usize, const DIRTY: usize>
                     *offset = state.offset_y;
                     changed_rect = changed.then_some(node.rect);
                 }
+                #[cfg(feature = "rich-widgets")]
                 WidgetKind::AutoComplete {
                     filtered: _,
                     filter_count,
@@ -1411,11 +1412,11 @@ impl<'a, const NODES: usize, const EVENTS: usize, const DIRTY: usize>
         id: WidgetId,
         is_pointer: bool,
     ) -> Result<(), GuiError> {
-        let is_autocomplete = matches!(
+        #[cfg(feature = "rich-widgets")]
+        if matches!(
             self.node(id).map(|n| &n.kind),
             Some(WidgetKind::AutoComplete { .. })
-        );
-        if is_autocomplete {
+        ) {
             self.autocomplete_confirm_selection(id)?;
             return Ok(());
         }

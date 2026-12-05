@@ -1,3 +1,5 @@
+#[cfg(feature = "textarea")]
+use crate::widgets::TEXTAREA_CAPACITY;
 use crate::{
     geometry::{DirtyError, DirtyTracker, Rect},
     haptics::HapticSequencer,
@@ -5,7 +7,7 @@ use crate::{
     render::RenderQuality,
     style::{Theme, VisualState, WidgetStyle},
     widget::{FocusGroupId, MenuContract, StyleClassId, WidgetId},
-    widgets::{TEXTAREA_CAPACITY, WidgetNode},
+    widgets::WidgetNode,
 };
 use heapless::Vec;
 
@@ -130,6 +132,10 @@ impl Default for WidgetKeyBindings {
     }
 }
 
+#[cfg(feature = "textarea")]
+pub(crate) const TEXTAREA_HISTORY_CAP: usize = 4;
+
+#[cfg(feature = "textarea")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct TextareaSnapshot {
     pub(crate) text_buf: [u8; TEXTAREA_CAPACITY],
@@ -138,6 +144,7 @@ pub(crate) struct TextareaSnapshot {
     pub(crate) selection: Option<(usize, usize)>,
 }
 
+#[cfg(feature = "textarea")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct TextareaHistoryEntry {
     pub(crate) id: WidgetId,
@@ -206,6 +213,9 @@ impl CapacityStats {
     }
 }
 
+/// An ultra-compact GUI context budget for small displays (e.g. 96×64 / 128×64 OLEDs on Cortex-M0+).
+pub type MicroGuiContext<'a> = GuiContext<'a, 8, 4, 4>;
+
 /// A compact GUI context budget suitable for resource-constrained microcontrollers (e.g. Cortex-M0+).
 pub type SmallGuiContext<'a> = GuiContext<'a, 16, 8, 8>;
 
@@ -253,8 +263,10 @@ pub struct GuiContext<
     pub(crate) widget_key_policies: Vec<(WidgetId, WidgetKeyInputPolicy), NODES>,
     pub(crate) widget_key_bindings: Vec<(WidgetId, WidgetKeyBindings), NODES>,
     pub(crate) menu_contract: MenuContract,
-    pub(crate) textarea_undo: Vec<TextareaHistoryEntry, NODES>,
-    pub(crate) textarea_redo: Vec<TextareaHistoryEntry, NODES>,
+    #[cfg(feature = "textarea")]
+    pub(crate) textarea_undo: Vec<TextareaHistoryEntry, TEXTAREA_HISTORY_CAP>,
+    #[cfg(feature = "textarea")]
+    pub(crate) textarea_redo: Vec<TextareaHistoryEntry, TEXTAREA_HISTORY_CAP>,
     pub(crate) theme_transition_from: Option<Theme>,
     pub(crate) theme_transition_to: Option<Theme>,
     pub(crate) theme_transition_duration_ms: u32,

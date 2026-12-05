@@ -1477,6 +1477,7 @@ impl<'a, const NODES: usize, const EVENTS: usize, const DIRTY: usize>
         )
     }
 
+    #[cfg(feature = "rich-widgets")]
     pub fn add_autocomplete_widget<S>(
         &mut self,
         rect: Rect,
@@ -1503,6 +1504,7 @@ impl<'a, const NODES: usize, const EVENTS: usize, const DIRTY: usize>
         Ok(id)
     }
 
+    #[cfg(feature = "rich-widgets")]
     pub fn add_themed_autocomplete(
         &mut self,
         rect: Rect,

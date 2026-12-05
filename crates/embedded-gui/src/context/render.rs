@@ -8,6 +8,16 @@ use embedded_graphics_core::pixelcolor::Rgb565;
 
 use super::*;
 
+/// Trait for asynchronous display targets that flush rendered RGB565 rectangular slices
+/// (for example over Embassy `embedded-hal-async` SPI/I2C).
+#[allow(async_fn_in_trait)]
+pub trait AsyncFlushTarget {
+    type Error;
+
+    /// Flush `pixels` (row-major, length `rect.w * rect.h`) to the panel at `rect`.
+    async fn flush_region(&mut self, rect: Rect, pixels: &[Rgb565]) -> Result<(), Self::Error>;
+}
+
 impl<'a, const NODES: usize, const EVENTS: usize, const DIRTY: usize>
     GuiContext<'a, NODES, EVENTS, DIRTY>
 {
@@ -95,6 +105,19 @@ impl<'a, const NODES: usize, const EVENTS: usize, const DIRTY: usize>
         Ok(())
     }
 
+    /// Renders one sub-rectangle into `scratch_buffer` (which must hold at least
+    /// `rect.w * rect.h` pixels) and returns the active slice length.
+    fn render_rect_to_scratch(&self, rect: Rect, scratch_buffer: &mut [Rgb565]) -> usize {
+        let total_pixels = (rect.w as usize).saturating_mul(rect.h as usize);
+        let mut fb = crate::framebuffer::FramebufferSlice::new(scratch_buffer, rect.w, rect.h);
+        let bg = self.theme.panel.background.unwrap_or(Rgb565::new(0, 0, 0));
+        fb.clear_color(bg);
+        let mut ctx = RenderCtx::new(&mut fb, Rect::new(0, 0, rect.w, rect.h));
+        ctx.set_quality(self.render_quality);
+        let _ = self.render_into(&mut ctx, -rect.x, -rect.y, 255);
+        total_pixels
+    }
+
     /// Renders dirty regions into a small caller-provided scratch pixel buffer, then
     /// contiguously flushes each region to the display target.
     ///
@@ -108,86 +131,93 @@ impl<'a, const NODES: usize, const EVENTS: usize, const DIRTY: usize>
     where
         D: embedded_graphics_core::draw_target::DrawTarget<Color = Rgb565>,
     {
-        let slice = self.dirty.as_slice();
-        if slice.is_empty() || scratch_buffer.is_empty() {
-            return Ok(());
+        self.render_dirty_buffered_with(scratch_buffer, |chunk_rect, pixels| {
+            let area = embedded_graphics_core::primitives::Rectangle::new(
+                embedded_graphics_core::geometry::Point::new(chunk_rect.x, chunk_rect.y),
+                embedded_graphics_core::geometry::Size::new(chunk_rect.w, chunk_rect.h),
+            );
+            target.fill_contiguous(&area, pixels.iter().copied())
+        })
+    }
+
+    /// Like [`GuiContext::render_dirty_buffered`], but sets the physical display window
+    /// on a [`WindowedDrawTarget`](crate::render::WindowedDrawTarget) before flushing each
+    /// rendered region or scanline band.
+    pub fn render_dirty_buffered_windowed<D>(
+        &self,
+        target: &mut D,
+        scratch_buffer: &mut [Rgb565],
+    ) -> Result<(), D::Error>
+    where
+        D: embedded_graphics_core::draw_target::DrawTarget<Color = Rgb565>
+            + crate::render::WindowedDrawTarget,
+    {
+        self.render_dirty_buffered_with(scratch_buffer, |chunk_rect, pixels| {
+            let area = embedded_graphics_core::primitives::Rectangle::new(
+                embedded_graphics_core::geometry::Point::new(chunk_rect.x, chunk_rect.y),
+                embedded_graphics_core::geometry::Size::new(chunk_rect.w, chunk_rect.h),
+            );
+            target.set_window(&area)?;
+            target.fill_contiguous(&area, pixels.iter().copied())
+        })
+    }
+
+    /// Renders dirty regions into a caller-provided scratch buffer and invokes `flush`
+    /// for each rendered rectangle or scanline band.
+    pub fn render_dirty_buffered_with<F, E>(
+        &self,
+        scratch_buffer: &mut [Rgb565],
+        mut flush: F,
+    ) -> Result<(), E>
+    where
+        F: FnMut(Rect, &[Rgb565]) -> Result<(), E>,
+    {
+        let mut chunks = DirtyChunkIter::new(self.dirty.as_slice(), scratch_buffer.len());
+        while let Some(chunk) = chunks.next() {
+            let len = self.render_rect_to_scratch(chunk, scratch_buffer);
+            flush(chunk, &scratch_buffer[..len])?;
         }
+        Ok(())
+    }
 
-        for &dirty in slice {
-            if dirty.is_empty() {
-                continue;
-            }
-            let total_pixels = (dirty.w as usize).saturating_mul(dirty.h as usize);
-            if total_pixels <= scratch_buffer.len() {
-                // Entire dirty rect fits in the scratch buffer
-                let mut fb =
-                    crate::framebuffer::FramebufferSlice::new(scratch_buffer, dirty.w, dirty.h);
-                let bg = self.theme.panel.background.unwrap_or(Rgb565::new(0, 0, 0));
-                fb.clear_color(bg);
-                let mut ctx = RenderCtx::new(&mut fb, Rect::new(0, 0, dirty.w, dirty.h));
-                ctx.set_quality(self.render_quality);
-                let _ = self.render_into(&mut ctx, -dirty.x, -dirty.y, 255);
+    /// Asynchronous variant of [`GuiContext::render_dirty_buffered`] for [`AsyncFlushTarget`]
+    /// displays (such as Embassy `embedded-hal-async` SPI/I2C drivers).
+    ///
+    /// Renders each dirty region (or scanline band if `scratch_buffer` is smaller than the
+    /// dirty region) into `scratch_buffer` and awaits `target.flush_region(rect, pixels)`
+    /// without allocating a full-frame buffer.
+    pub async fn render_dirty_buffered_async<D>(
+        &self,
+        target: &mut D,
+        scratch_buffer: &mut [Rgb565],
+    ) -> Result<(), D::Error>
+    where
+        D: AsyncFlushTarget + ?Sized,
+    {
+        let mut chunks = DirtyChunkIter::new(self.dirty.as_slice(), scratch_buffer.len());
+        while let Some(chunk) = chunks.next() {
+            let len = self.render_rect_to_scratch(chunk, scratch_buffer);
+            target.flush_region(chunk, &scratch_buffer[..len]).await?;
+        }
+        Ok(())
+    }
 
-                let area = embedded_graphics_core::primitives::Rectangle::new(
-                    embedded_graphics_core::geometry::Point::new(dirty.x, dirty.y),
-                    embedded_graphics_core::geometry::Size::new(dirty.w, dirty.h),
-                );
-                target.fill_contiguous(&area, scratch_buffer[..total_pixels].iter().copied())?;
-            } else if scratch_buffer.len() >= dirty.w as usize {
-                // Buffer can fit at least one row: render in vertical bands
-                let band_height = (scratch_buffer.len() / dirty.w as usize) as u32;
-                let mut y = dirty.y;
-                let bottom = dirty.bottom();
-                while y < bottom {
-                    let h = band_height.min((bottom - y) as u32);
-                    let band_pixels = (dirty.w * h) as usize;
-                    let mut fb =
-                        crate::framebuffer::FramebufferSlice::new(scratch_buffer, dirty.w, h);
-                    let bg = self.theme.panel.background.unwrap_or(Rgb565::new(0, 0, 0));
-                    fb.clear_color(bg);
-                    let mut ctx = RenderCtx::new(&mut fb, Rect::new(0, 0, dirty.w, h));
-                    ctx.set_quality(self.render_quality);
-                    let _ = self.render_into(&mut ctx, -dirty.x, -y, 255);
-
-                    let area = embedded_graphics_core::primitives::Rectangle::new(
-                        embedded_graphics_core::geometry::Point::new(dirty.x, y),
-                        embedded_graphics_core::geometry::Size::new(dirty.w, h),
-                    );
-                    target.fill_contiguous(&area, scratch_buffer[..band_pixels].iter().copied())?;
-                    y += h as i32;
-                }
-            } else {
-                // Micro-scratch buffer (smaller than 1 scanline): chunk sub-row rectangles
-                let chunk_w = scratch_buffer.len() as u32;
-                let mut y = dirty.y;
-                let bottom = dirty.bottom();
-                while y < bottom {
-                    let mut x = dirty.x;
-                    let right = dirty.right();
-                    while x < right {
-                        let w = chunk_w.min((right - x) as u32);
-                        let chunk_pixels = w as usize;
-                        let mut fb =
-                            crate::framebuffer::FramebufferSlice::new(scratch_buffer, w, 1);
-                        let bg = self.theme.panel.background.unwrap_or(Rgb565::new(0, 0, 0));
-                        fb.clear_color(bg);
-                        let mut ctx = RenderCtx::new(&mut fb, Rect::new(0, 0, w, 1));
-                        ctx.set_quality(self.render_quality);
-                        let _ = self.render_into(&mut ctx, -x, -y, 255);
-
-                        let area = embedded_graphics_core::primitives::Rectangle::new(
-                            embedded_graphics_core::geometry::Point::new(x, y),
-                            embedded_graphics_core::geometry::Size::new(w, 1),
-                        );
-                        target.fill_contiguous(
-                            &area,
-                            scratch_buffer[..chunk_pixels].iter().copied(),
-                        )?;
-                        x += w as i32;
-                    }
-                    y += 1;
-                }
-            }
+    /// Closure-based asynchronous variant of [`GuiContext::render_dirty_buffered`].
+    ///
+    /// Accepts an `async |rect, pixels| ...` closure that receives each rendered dirty
+    /// chunk and streams it to the display panel.
+    pub async fn render_dirty_buffered_async_with<F, E>(
+        &self,
+        scratch_buffer: &mut [Rgb565],
+        mut flush: F,
+    ) -> Result<(), E>
+    where
+        F: AsyncFnMut(Rect, &[Rgb565]) -> Result<(), E>,
+    {
+        let mut chunks = DirtyChunkIter::new(self.dirty.as_slice(), scratch_buffer.len());
+        while let Some(chunk) = chunks.next() {
+            let len = self.render_rect_to_scratch(chunk, scratch_buffer);
+            flush(chunk, &scratch_buffer[..len]).await?;
         }
         Ok(())
     }
@@ -473,5 +503,78 @@ impl<'a, const NODES: usize, const EVENTS: usize, const DIRTY: usize>
             ctx.set_clip(old_clip);
         }
         Ok(())
+    }
+}
+
+/// Iterates over dirty rectangles subdivided to fit a caller-provided scratch buffer.
+struct DirtyChunkIter<'a> {
+    rects: &'a [Rect],
+    scratch_len: usize,
+    idx: usize,
+    x: i32,
+    y: i32,
+    active: bool,
+}
+
+impl<'a> DirtyChunkIter<'a> {
+    fn new(rects: &'a [Rect], scratch_len: usize) -> Self {
+        Self {
+            rects,
+            scratch_len,
+            idx: 0,
+            x: 0,
+            y: 0,
+            active: false,
+        }
+    }
+
+    fn next(&mut self) -> Option<Rect> {
+        if self.scratch_len == 0 {
+            return None;
+        }
+        while self.idx < self.rects.len() {
+            let dirty = self.rects[self.idx];
+            if dirty.is_empty() {
+                self.idx += 1;
+                self.active = false;
+                continue;
+            }
+            let total_pixels = (dirty.w as usize).saturating_mul(dirty.h as usize);
+            if total_pixels <= self.scratch_len {
+                self.idx += 1;
+                self.active = false;
+                return Some(dirty);
+            }
+            if !self.active {
+                self.x = dirty.x;
+                self.y = dirty.y;
+                self.active = true;
+            }
+            if self.scratch_len >= dirty.w as usize {
+                let band_height = (self.scratch_len / dirty.w as usize) as u32;
+                let h = band_height.min((dirty.bottom() - self.y) as u32);
+                let chunk = Rect::new(dirty.x, self.y, dirty.w, h);
+                self.y += h as i32;
+                if self.y >= dirty.bottom() {
+                    self.idx += 1;
+                    self.active = false;
+                }
+                return Some(chunk);
+            }
+            let chunk_w = self.scratch_len as u32;
+            let w = chunk_w.min((dirty.right() - self.x) as u32);
+            let chunk = Rect::new(self.x, self.y, w, 1);
+            self.x += w as i32;
+            if self.x >= dirty.right() {
+                self.x = dirty.x;
+                self.y += 1;
+                if self.y >= dirty.bottom() {
+                    self.idx += 1;
+                    self.active = false;
+                }
+            }
+            return Some(chunk);
+        }
+        None
     }
 }
